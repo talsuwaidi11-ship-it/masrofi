@@ -69,4 +69,15 @@
   addEventListener('error',function(e){if(e.error)capture(e.error,false)});
   addEventListener('unhandledrejection',function(e){capture(e.reason===undefined?new Error('empty rejection'):e.reason,false)});
   early.forEach(function(e){capture(e,false)});
+  // self-check: opening the app with ?monitor-check sends one test report and says on screen whether Sentry accepted it
+  if(/[?&]monitor-check(&|=|$)/.test(location.search)){
+    var box=document.createElement('button'), done=false;
+    var say=function(t,c){if(done)return; done=c!=='#555'; box.textContent=t; box.style.background=c};
+    box.type='button'; box.id='monitorCheck'; box.dir='rtl'; box.onclick=function(){box.remove()};
+    box.style.cssText='position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:2147483647;padding:14px;border:0;border-radius:12px;color:#fff;font:600 15px/1.6 system-ui,sans-serif;text-align:center';
+    say('جاري إرسال التقرير التجريبي...','#555'); document.body.appendChild(box);
+    client.on('afterSendEvent',function(ev,res){var s=res&&res.statusCode; if(s>=200&&s<300)say('وصل التقرير التجريبي ✓ المراقبة شغّالة. اضغط للإغلاق.','#0b6b46'); else say('ما وصل التقرير التجريبي'+(s?' ('+s+')':'')+'. اضغط للإغلاق.','#a32020')});
+    window.reportIssue('monitor-check','test');
+    setTimeout(function(){say('ما وصل التقرير التجريبي. تأكد من الإنترنت وجرب مرة ثانية. اضغط للإغلاق.','#a32020')},12000);
+  }
 })();
