@@ -490,12 +490,21 @@ textarea.backup{font-family:ui-monospace,Menlo,monospace;font-size:12px!importan
 
 <div class="toast" id="toast" role="status" hidden></div>
 <div id="rpStage" aria-hidden="true"></div>
+<!-- error monitoring: keep what breaks before monitor.js arrives (it loads last and never holds up the app) -->
+<script>
+window.__early=[];
+addEventListener('error',function(e){if(window.__early&&__early.length<5&&e.error)__early.push(e.error)});
+addEventListener('unhandledrejection',function(e){if(window.__early&&__early.length<5&&e.reason)__early.push(e.reason)});
+</script>
+<script defer src="sentry.min.js"></script>
+<script defer src="monitor.js"></script>
 <script>
 (function(){
   'use strict';
   var KEY='masrofi.v1', PK='masrofi.ui', IK='masrofi.invite';
   // Shown at the bottom of Settings so you can tell the app updated. Raise it with every change that ships.
-  var APP_VER={n:'1.1',d:'2026-11-24'};
+  var APP_VER={n:'1.2',d:'2026-12-31'};
+  window.APP_RELEASE=APP_VER.n;
   var MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
   var MSHORT=['ينا','فبر','مار','أبر','ماي','يون','يول','أغس','سبت','أكت','نوف','ديس'];
   var DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
@@ -744,9 +753,14 @@ textarea.backup{font-family:ui-monospace,Menlo,monospace;font-size:12px!importan
     clearTimeout(cloud.timer); cloud.err=''; syncUI();
     var perr=null, keep=function(e){perr=perr||e};
     var run=(cloud.first?pull().then(function(){return push(keep)}):push(keep).then(pull)).then(function(){if(perr)throw perr});
-    cloud.busy=run.then(function(){cloud.first=false; cloud.last=Date.now(); cloudSave(); if(runRecurring())softRender(); return true},function(e){cloud.err=errKind(e); cloudSave(); return false})
+    cloud.busy=run.then(function(){cloud.first=false; cloud.last=Date.now(); cloudSave(); if(runRecurring())softRender(); return true},function(e){cloud.err=errKind(e); if(cloud.err==='server')reportSync(e); cloudSave(); return false})
       .then(function(ok){cloud.busy=false; syncUI(); if(cloud.again){cloud.again=false; setTimeout(sync,50)} return ok});
     return cloud.busy;
+  }
+  // a refused sync goes to error monitoring as its code alone, once per code (monitor.js)
+  function reportSync(e){
+    var c=String((e&&(e.code||e.status||e.statusCode))||'unknown');
+    if(c==='gone'||reportSync[c]||!window.reportIssue)return; reportSync[c]=1; window.reportIssue('sync',c);
   }
   function errKind(e){var m=String((e&&(e.message||e.error_description))||e||''); return /fetch|network|Failed|load/i.test(m)?'net':'server'}
   function ok(r){if(r&&r.error)throw r.error; return r&&r.data}
@@ -1574,6 +1588,7 @@ textarea.backup{font-family:ui-monospace,Menlo,monospace;font-size:12px!importan
     var h='<header class="top"><div><h1>الإعدادات</h1></div></header><div class="list">'+rows.map(function(r){return '<button type="button" data-set="'+r[0]+'"><span class="li">'+r[1]+'</span><span style="min-width:0">'+r[2]+'<small>'+esc(r[3])+'</small></span><span class="chev">‹</span></button>'}).join('')+'</div>';
     h+='<div class="list">'+(!CLOUD.url||!acct()||cloud.admin?'<button type="button" data-act="shareapp"><span class="li">📤</span><span style="min-width:0">'+(cloud.admin?'ادعُ شخص جديد للتطبيق<small>رابط دعوة لشخص واحد':'شارك التطبيق مع العايلة<small dir="ltr" style="text-align:right">'+esc(appUrl()))+'</small></span><span class="chev">‹</span></button>':'')+
       (isIOS()&&!standalone()?'<button type="button" data-act="a2hs"><span class="li">📲</span><span>ثبّت التطبيق على الشاشة<small>زر المشاركة ثم «إضافة إلى الشاشة الرئيسية»</small></span><span class="chev">‹</span></button>':'')+'</div>';
+    h+='<p class="ver">إذا تعطل شي في التطبيق، ينرسل تقرير تقني قصير عشان نصلحه. ما فيه مصاريفك ولا اسمك ولا إيميلك.</p>';
     h+='<p class="ver">الإصدار <bdi class="num">'+APP_VER.n+'</bdi> · '+dlabel(APP_VER.d)+'</p>';
     return h;
   }
